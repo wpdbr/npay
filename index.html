@@ -45,6 +45,8 @@ input:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:3px soli
 .pbox{background:var(--card);border:2px solid var(--g);border-radius:18px;padding:16px;margin-top:12px}
 .pbox b{display:block;font-size:17px}
 .pbox p{margin:4px 0 10px;font-size:14px;color:var(--mut)}
+.pauto{margin:8px 0 2px;padding:9px 12px;border-radius:12px;background:var(--hot);color:var(--hotk);font-size:14px;font-weight:500;line-height:1.45}
+.pauto:empty{display:none}
 .pbox textarea{min-height:96px;resize:vertical;line-height:1.45}
 .pline{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;padding:8px 8px 8px 14px;background:var(--gbg);color:var(--gd);border-radius:14px;font-size:14px;font-weight:500}
 .pline span{overflow:hidden;text-overflow:ellipsis}
@@ -135,6 +137,7 @@ details.bk summary{cursor:pointer;color:var(--mut);font-size:14px;min-height:44p
   <div class="pline" id="pline"><span id="pinfo"></span><button class="btn alt sm" id="reopen" type="button">다시 붙여넣기</button></div>
   <section class="pbox" id="pbox">
     <b id="ptitle">오늘 모음글을 붙여넣어 주세요</b>
+    <div class="pauto" id="pauto" role="status"></div>
     <p>카페에서 ‘[네이버페이] 클릭 적립’ 글 본문을 전체 복사해 아래에 붙여넣으면 바로 정리돼요.</p>
     <textarea id="paste" placeholder="여기에 길게 눌러 붙여넣기"></textarea>
     <div class="bar"><button class="btn" id="load" type="button">불러오기</button><a class="btn alt" href="https://cafe.naver.com/wjdrkrjqn" target="_blank" rel="noopener">카페 열기</a><span class="msg" id="pmsg" role="status"></span></div>
@@ -357,6 +360,13 @@ function render(){
   $('#pbox').style.display=showBox?'':'none';
   $('#pline').style.display=state.pasteDay&&!showBox?'':'none';
   $('#ptitle').textContent=fresh?'모음글 다시 불러오기':'오늘('+md(today)+') 모음글을 붙여넣어 주세요';
+  let au='';
+  if(!fresh){
+    const h=now.getHours(),ad=autoDoc&&autoDoc.date===today?autoDoc:null;
+    if(ad&&!ad.text)au='🔍 '+ad.at.slice(11)+' 자동 검색: 오늘 모음 글을 아직 못 찾았어요. '+(h<12?'12시 30분에 다시 찾아볼게요.':'카페에 글이 있으면 아래에 직접 붙여넣어 주세요.');
+    else if(!ad&&autoDoc)au=h<9?'⏰ 아침 8시 30분쯤 오늘 목록이 자동으로 채워져요.':'🔍 오늘 자동 목록이 아직 없어요. 카페에 글이 있으면 아래에 직접 붙여넣어 주세요.';
+  }
+  $('#pauto').textContent=au;
   const df=state.diff;
   $('#pinfo').textContent=state.pasteDay?((state.pasteSrc==='auto'&&state.autoInfo?'자동 · 블로그 '+state.autoInfo.n+'곳 '+state.autoInfo.at.slice(11)+' · ':'')+md(state.pasteDay)+' 모음글'+(df?' · 새 항목 '+df.added+' · 그대로 '+df.same+(df.past?' · 이미 받음 '+df.past:'')+(df.gone?' · 빠짐 '+df.gone:''):'')):'';
   const nx=$('#next');
@@ -488,7 +498,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()})
   stateReady=true;
   const pull=async()=>{try{
     const r=await (await fetch('data/latest.json?t='+Date.now(),{cache:'no-store'})).json();
-    if(r&&typeof r.text==='string'&&typeof r.date==='string'&&typeof r.at==='string'){autoDoc=r;applyAuto()}
+    if(r&&typeof r.text==='string'&&typeof r.date==='string'&&typeof r.at==='string'){autoDoc=r;applyAuto();render()}
   }catch(e){}};
   pull();
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
