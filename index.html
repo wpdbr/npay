@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>네페 적립 체크</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday tool, thumbed through once a morning on a phone
+   IDEA an Npay stamp card: every reward is a coin slot you fill in
+   PICTURE green card with the won total large and a row of coin slots filling gold
+   COLOUR Naver green card, white/near-black ground, gold coins, plain ink
+   TYPE Noto Sans KR 900 for figures + Noto Sans KR text
+   LAYOUT one 640px column: card, paste box, next button, grouped compact list, history */
+:root{color-scheme:light dark;--bg:light-dark(#f2f5f3,#0c120e);--card:light-dark(#ffffff,#151d18);--ink:light-dark(#101813,#e9f0eb);--mut:light-dark(#56665b,#97a89c);--line:light-dark(#e1e8e3,#26332b);--g:#03c75a;--gd:light-dark(#02813a,#46de8c);--gbg:light-dark(#e6f8ee,#12301f);--gold:#ffc21a;--hot:light-dark(#fff1c7,#3a2e0a);--hotk:light-dark(#7a5200,#ffd666);--new:light-dark(#ff4d4f,#ff7875)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:640px;margin:0 auto;padding:12px max(16px,env(safe-area-inset-left,0px)) 40px max(16px,env(safe-area-inset-right,0px))}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0 12px}
+h1{font-size:22px;line-height:1.1;margin:0;font-weight:900;letter-spacing:-.02em}
+.date{color:var(--mut);font-size:14px;white-space:nowrap}
+.accs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.chip{min-height:40px;padding:0 16px;border-radius:20px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:15px;font-weight:500;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip.add{color:var(--mut);border-style:dashed}
+.accform{display:none;gap:8px;margin-bottom:12px}
+.accform.on{display:flex}
+input,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;width:100%}
+input:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:3px solid color-mix(in srgb,var(--g) 60%,transparent);outline-offset:2px}
+.card{background:var(--g);color:#fff;border-radius:22px;padding:20px 20px 18px;position:relative;overflow:hidden}
+.card::after{content:"";position:absolute;right:-60px;top:-70px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.09)}
+.big{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;position:relative;z-index:1}
+.won{font-size:clamp(44px,13vw,64px);font-weight:900;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.won small{font-size:.45em;margin-left:2px}
+.of{font-size:16px;font-weight:500;opacity:.92;white-space:nowrap}
+.coins{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 12px;position:relative;z-index:1}
+.coin{width:24px;height:24px;border-radius:50%;border:2px solid rgba(255,255,255,.55);display:grid;place-items:center;font-size:10px;font-weight:900;color:transparent;transition:transform .25s}
+.coin.on{background:radial-gradient(circle at 35% 30%,#ffe27a,var(--gold) 55%,#e0a200);border-color:#c98f00;color:#7a5200;box-shadow:inset 0 -2px 0 rgba(0,0,0,.15)}
+.sub{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;font-size:14px;opacity:.95;position:relative;z-index:1}
+.pbox{background:var(--card);border:2px solid var(--g);border-radius:18px;padding:16px;margin-top:12px}
+.pbox b{display:block;font-size:17px}
+.pbox p{margin:4px 0 10px;font-size:14px;color:var(--mut)}
+.pbox textarea{min-height:96px;resize:vertical;line-height:1.45}
+.pline{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;padding:8px 8px 8px 14px;background:var(--gbg);color:var(--gd);border-radius:14px;font-size:14px;font-weight:500}
+.pline span{overflow:hidden;text-overflow:ellipsis}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.btn{min-height:46px;padding:0 18px;border:0;border-radius:14px;background:var(--g);color:#fff;font:inherit;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+.btn.alt{background:var(--card);color:var(--ink);border:1.5px solid var(--line)}
+.btn.sm{min-height:38px;padding:0 12px;font-size:14px;border-radius:10px}
+.msg{font-size:14px;color:var(--gd);font-weight:500}
+.next{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 6px;min-height:60px;padding:10px 18px;border-radius:18px;background:var(--ink);color:var(--bg);text-decoration:none;font-weight:700}
+.next span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.next b{font-weight:900;white-space:nowrap}
+.next.off{background:var(--gbg);color:var(--gd);pointer-events:none}
+.opts{display:flex;justify-content:flex-end;margin-bottom:4px}
+.tg{min-height:40px;border:0;background:transparent;color:var(--mut);font:inherit;font-size:14px;cursor:pointer;padding:0 4px}
+.grp{margin-top:14px}
+.gh{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:0 4px 6px}
+.gh h3{margin:0;font-size:17px;font-weight:900}
+.gh span{font-size:13px;color:var(--mut);white-space:nowrap}
+.gh.fin h3::after{content:" ✓";color:var(--gd)}
+ul{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.row{display:grid;grid-template-columns:40px minmax(0,1fr) auto auto;gap:4px 8px;align-items:center;padding:6px 8px 6px 6px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.chk{width:40px;height:40px;border-radius:50%;border:2px solid var(--line);background:transparent;display:grid;place-items:center;cursor:pointer;padding:0;color:transparent}
+.chk svg{width:18px;height:18px}
+.done .chk{background:var(--g);border-color:var(--g);color:#fff}
+.main{border:0;background:transparent;color:inherit;font:inherit;text-align:left;padding:6px 0;cursor:pointer;min-height:44px}
+.t{display:block;font-weight:700;font-size:15px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.open .t{white-space:normal}
+.done .t{color:var(--mut);text-decoration:line-through}
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
+.tags:empty{display:none}
+.tag{font-size:12px;line-height:1.6;padding:0 6px;border-radius:6px;background:var(--bg);color:var(--mut);white-space:nowrap}
+.tag.new{background:var(--new);color:#fff;font-weight:700}
+.tag.hot{background:var(--hot);color:var(--hotk);font-weight:700}
+.amt{font-weight:900;font-size:15px;white-space:nowrap;color:var(--gd);font-variant-numeric:tabular-nums;text-align:right}
+.done .amt{color:var(--mut)}
+.amt.rnd{font-size:13px;font-weight:700;color:var(--mut)}
+.go{min-height:40px;min-width:52px;display:inline-flex;align-items:center;justify-content:center;padding:0 12px;border-radius:10px;background:var(--gbg);color:var(--gd);font-size:14px;font-weight:700;text-decoration:none}
+.done .go{background:transparent;color:var(--mut);border:1px solid var(--line)}
+.more{grid-column:2/-1;display:none;padding:0 0 8px}
+.open .more{display:block}
+.note{margin:0 0 8px;font-size:14px;color:var(--mut);line-height:1.45}
+.lks{display:flex;flex-wrap:wrap;gap:6px}
+.lk,.ghost{min-height:38px;display:inline-flex;align-items:center;padding:0 12px;border-radius:10px;font:inherit;font-size:14px;font-weight:700;text-decoration:none;cursor:pointer}
+.lk{background:var(--gbg);color:var(--gd);border:0}
+.ghost{background:transparent;border:1px solid var(--line);color:var(--mut)}
+.empty{text-align:center;color:var(--mut);padding:24px 8px;background:var(--card);border-radius:16px;border:1px dashed var(--line);margin-top:12px}
+.pastgrp summary{min-height:44px;display:flex;align-items:center;color:var(--mut);font-size:15px;font-weight:700;cursor:pointer;padding:0 4px}
+h2{font-size:18px;margin:28px 0 8px;font-weight:900;letter-spacing:-.01em}
+.hint{font-size:14px;color:var(--mut);margin:0 0 8px}
+.hist{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.hr{display:grid;grid-template-columns:5.5em minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:14px;padding:3px 0}
+.hr i{display:block;height:12px;border-radius:6px;background:var(--g)}
+.hr .z{background:var(--line);width:4px!important}
+.hr span:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tot{display:flex;gap:20px;flex-wrap:wrap;margin-bottom:10px}
+.tot b{display:block;font-size:24px;font-weight:900;font-variant-numeric:tabular-nums}
+.tot span{font-size:13px;color:var(--mut)}
+details.bk{margin-top:12px}
+details.bk summary{cursor:pointer;color:var(--mut);font-size:14px;min-height:44px;display:flex;align-items:center}
+.foot{font-size:13px;color:var(--mut);margin-top:28px;line-height:1.6}
+#toast{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom,0px));transform:translate(-50%,160%);width:min(92vw,480px);background:var(--ink);color:var(--bg);border-radius:14px;padding:8px 8px 8px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;transition:transform .25s;z-index:9;font-size:15px}
+#toast.on{transform:translate(-50%,0)}
+#toast span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#toast button{min-height:40px;border:0;border-radius:10px;background:var(--g);color:#fff;font:inherit;font-weight:700;padding:0 14px;white-space:nowrap;cursor:pointer}
+@media (prefers-reduced-motion:reduce){.coin,#toast{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>네페 적립 체크</h1>
+    <span class="date" id="date"></span>
+  </header>
+
+  <div class="accs" id="accs"></div>
+  <form class="accform" id="accform">
+    <input id="accname" maxlength="12" placeholder="계정 이름 (예: 부계정2)" autocomplete="off">
+    <button class="btn" type="submit">추가</button>
+  </form>
+
+  <section class="card" aria-label="오늘 적립 현황">
+    <div class="big"><span class="won"><span id="earned">0</span><small>원</small></span><span class="of">오늘 받을 수 있는 <span id="avail">0</span>원 중</span></div>
+    <div class="coins" id="coins" aria-hidden="true"></div>
+    <div class="sub"><span id="cnt"></span><span id="month"></span></div>
+  </section>
+
+  <div class="pline" id="pline"><span id="pinfo"></span><button class="btn alt sm" id="reopen" type="button">다시 붙여넣기</button></div>
+  <section class="pbox" id="pbox">
+    <b id="ptitle">오늘 모음글을 붙여넣어 주세요</b>
+    <p>카페에서 ‘[네이버페이] 클릭 적립’ 글 본문을 전체 복사해 아래에 붙여넣으면 바로 정리돼요.</p>
+    <textarea id="paste" placeholder="여기에 길게 눌러 붙여넣기"></textarea>
+    <div class="bar"><button class="btn" id="load" type="button">불러오기</button><a class="btn alt" href="https://cafe.naver.com/wjdrkrjqn" target="_blank" rel="noopener">카페 열기</a><span class="msg" id="pmsg" role="status"></span></div>
+  </section>
+
+  <a class="next" id="next" href="#" target="_blank" rel="noopener"><span id="nextT">다음 항목</span><b>열기</b></a>
+  <div class="opts"><button class="tg" id="hide" type="button" aria-pressed="true">완료 항목 숨기는 중</button></div>
+  <div id="groups"></div>
+
+  <h2>적립 기록</h2>
+  <div class="hist">
+    <div class="tot"><div><b id="mTot">0원</b><span>이번 달</span></div><div><b id="wTot">0원</b><span>최근 7일</span></div><div><b id="dAvg">0원</b><span>하루 평균(기록 있는 날)</span></div></div>
+    <div id="hist"></div>
+  </div>
+
+  <details class="bk">
+    <summary>백업 · 복원 · 계정 삭제</summary>
+    <div class="bar"><button class="btn alt" id="copy" type="button">데이터 복사</button><button class="btn alt" id="delacc" type="button">현재 계정 삭제</button><span class="msg" id="bmsg" role="status"></span></div>
+    <textarea id="restore" placeholder="복사해 둔 데이터를 붙여넣고 복원을 누르세요" style="margin-top:8px;min-height:80px"></textarea>
+    <div class="bar"><button class="btn alt" id="doRestore" type="button">복원</button></div>
+  </details>
+
+  <p class="foot"><span id="sync">저장 준비 중…</span><br>항목 이름을 누르면 설명과 다른 링크가 펼쳐져요. ‘열기’를 누르면 완료로 표시되고, 동그라미로 되돌릴 수 있어요. 클릭은 직접 해 주세요. 자동 클릭 프로그램을 쓰면 약관 위반으로 적립이 취소될 수 있어요.</p>
+</div>
+<div id="toast" role="status"><span id="toastT"></span><button id="undo" type="button">되돌리기</button></div>
+
+<script type="text/plain" id="seed">12/7일자 네페 195원 모음 (연금 혜택 20원을 받은 경우 175원)
+# Npay 여기 누르면 3원 - 모바일 혹은 모바일웹에서 화면 중앙 약간 아래 적립 버튼 클릭(안 뜨는 계정도 있음)
+https://home.pay.naver.com/?from=main_pay_icon
+https://home.pay.naver.com/?from=pay_main
+# 쇼핑라이브 - 링크 이동 후 적립, 글 쓰는 시점에 방송 미리 보기 1원 16건
+https://external-token.pay.naver.com/entry/pincrux?gd=ab8e18ef4ebebeddc0b3152ce9c9006e14fc05242e3fc9ce32246ea6a9543074
+# 랜덤 포인트 퀴즈 정답: 오늘은 퀴즈가 없네요
+https://point.pay.naver.com/mission-detail?rank=6&mssCode=promotion&promoCode=quiz_s
+# 마이카 12원 받기 - 화면 중간 배너 4개 or 5개 최대 12원 적립, 부계정 가능
+https://mycar.naver.com/?from=push1
+https://mycar.naver.com/?from=infoPush
+# 연금 혜택 확인 20원 - 하단 미래에셋자산운용과 삼성자산운용 클릭, 본인이 적립한 날로부터 일주일 단위 리셋
+https://point.pay.naver.com/mission-detail?dataType=module&rank=7&pageKey=pensionmission&rankType=RANDOM_DAILY&sortCompletedAdToLast=false&mssCode=pensionmission
+# 파파존스 12원 - 이벤트 기간 내 11시 or 17시 오픈
+https://ofw.adison.co/u/naverpay/ads/1274912
+https://point.pay.naver.com/pc/mission-detail?dataType=category&rank=16&pageKey=quickreward
+# 카누 바리스타 15원
+https://campaign2.naver.com/npay/v2/click-point/?eventId=cr_2026120701_2612_1111
+# 르노코리아 15원
+https://campaign2.naver.com/npay/v2/click-point/?eventId=cr_2026120702_2612_1850
+# 메가스터디교육 엘리하이 15원
+https://campaign2.naver.com/npay/v2/click-point/?eventId=cr_2026120703_2612_1521
+# DB손해보험 15원
+https://campaign2.naver.com/npay/v2/click-point/?eventId=cr_2026120704_2611_1112
+# 우리WON뱅킹 15원
+https://campaign2.naver.com/npay/v2/click-point/?eventId=cr_2026120705_2612_1628
+# Npay 우리체크카드 15원
+https://campaign2.naver.com/npay/v2/click-point/?eventId=cr_2026120706_2612_1500
+# 삼성생명 15원
+https://campaign2.naver.com/npay/v2/click-point/?eventId=cr_2026120707_2612_1628
+# 네이버예약 10원 1
+https://campaign2.naver.com/npay/v2/click-point/?eventId=cr_pointdraw_261207_1219
+# 네이버예약 10원 2
+https://campaign2.naver.com/npay/v2/click-point/?eventId=cr_pointdraw_261207_1299
+# 네이버예약 5원
+https://campaign2.naver.com/npay/v2/click-point/?eventId=cr_2026112401_2612_1207
+# Npay 혜택 1원
+https://campaign2.naver.com/npay/v2/click-point/?eventId=pointdraw_benefit_261207
+# Npay 대출 1원
+https://campaign2.naver.com/npay/v2/click-point/?eventId=pointdraw_loan_261207
+# Npay 우리카드 1원
+https://campaign2.naver.com/npay/v2/click-point/?eventId=pointdraw_wooricard_261207
+# 안국건강 1원
+https://ofw.adison.co/u/naverpay/ads/995930
+# 네이버 운세 1원 - 이벤트 기간 내 매일 적립
+https://ofw.adison.co/u/naverpay/ads/730013
+# 가장 빠른 즉시적립 혜택 보기 1원 - 매일 오전 10시 리셋
+https://ofw.adison.co/u/naverpay/ads/67823
+# 보험 방문 렌덤 포인트 받기 - 계정당 하루 3회 참여, 부계정 가능
+https://insurance.pay.naver.com/?inflow=point_category
+# 랜덤 포인트 3회에서 최대 6회 받기 - 우측 N클릭 녹색 버튼 있는 3군데에서 최대 6군데 참여, 부계정 가능
+https://point.pay.naver.com/main?category=quickreward
+# 결제홈 하단 위아래 스크롤 15초 보기 10원 + 추가 5원 - 부계정 가능, 계정당 월 5회까지, 계정에 따라 안 되는 경우 있음
+https://new-m.pay.naver.com/historybenefit/home
+</script>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const dk=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const md=k=>(+k.slice(5,7))+'/'+(+k.slice(8,10));
+const DAY=864e5,LS='npay-stamp-v1',WD='일월화수목금토';
+const CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const URL_RE=/https?:\/\/[^\s<>"')\]]+/g;
+const GROUPS=[['new','오늘의 클릭 적립'],['routine','매일 루틴'],['time','시간 맞춰 받기'],['cycle','주간 · 월간']];
+let state,dbRef=null,writing=false,dirty=false,timer=0,hideDone=true,pasteOpen=false,undoFn=null,toastT=0,autoDoc=null,stateReady=false;
+const opened=new Set();
+
+const blank=()=>({v:1,upd:0,acc:['본계정'],cur:0,items:[],order:[],paste:'',pasteDay:'',diff:null,log:[],seq:0,initDay:dk(new Date())});
+
+function ruleOf(text,urls){
+  if(urls.some(u=>/click-point/.test(u)))return{r:'once'};
+  if(/10시\s*리셋/.test(text))return{r:'r10'};
+  if(/일주일|주간|7일/.test(text))return{r:'week'};
+  const m=text.match(/월\s*(\d+)\s*회/);
+  if(m)return{r:'month',cap:+m[1]};
+  return{r:'day'};
+}
+const clean=s=>s.replace(/^[^\p{L}\p{N}]+/u,'').replace(/^\d+[.)]\s*/,'').trim();
+function mk(line){
+  const s=clean(line),k=s.indexOf(' - ');
+  const t=(k<0?s:s.slice(0,k)).trim()||'링크',note=k<0?'':s.slice(k+3).trim();
+  let amt=0;for(const m of t.matchAll(/(\d+)\s*원/g))amt+=+m[1];
+  return{t,amt,note,urls:[]};
+}
+function parse(text){
+  const out=[];let buf=[],cur=null,head='',lastUrl=false;
+  const flush=()=>{
+    const ls=buf.filter(l=>l.length<=80);
+    if(cur&&ls.length)cur.note+=(cur.note?' · ':'')+ls.join(' · ');
+    else if(!cur&&!head&&buf.length)head=buf[0];
+    buf=[];
+  };
+  for(const raw of text.split(/\r?\n/)){
+    const line=raw.trim();if(!line)continue;
+    const us=line.match(URL_RE);
+    if(us){
+      const rest=line.replace(URL_RE,'').replace(/[:：]\s*$/,'').trim();
+      if(!lastUrl||rest){const tl=rest||buf.pop()||'링크';flush();cur=mk(tl);out.push(cur)}
+      buf=[];
+      for(const u of us)if(u.startsWith('https://')&&!cur.urls.includes(u))cur.urls.push(u);
+      lastUrl=true;
+    }else{buf.push(line);lastUrl=false}
+  }
+  return{head:clean(head),items:out.filter(x=>x.urls.length)};
+}
+function loadPaste(text){
+  const {head,items}=parse(text);if(!items.length)return null;
+  const today=dk(new Date()),order=[],prev=new Set(state.order);let added=0,past=0,same=0;
+  for(const p of items){
+    const key=p.urls[0],ru=ruleOf(p.t+' '+p.note,p.urls);
+    let it=state.items.find(x=>x.key===key);
+    if(!it){it={id:'a'+(++state.seq).toString(36),key,first:today,pin:ru.r!=='once'&&!/이벤트 기간/.test(p.note)};state.items.push(it);added++}
+    else{if(prev.has(it.id)||it.pin)same++;if(ru.r==='day'&&it.r&&it.r!=='day'&&it.r!=='once'){ru.r=it.r;ru.cap=it.cap}}
+    Object.assign(it,{t:p.t,amt:p.amt,note:p.note||it.note||'',urls:p.urls,r:ru.r,cap:ru.cap||0,src:today});
+    if(!order.includes(it.id))order.push(it.id);
+  }
+  const alt=new Set(items.flatMap(p=>p.urls.slice(1)));
+  for(const it of state.items)if(!order.includes(it.id)&&alt.has(it.key))it.pin=false;
+  const gone=[...prev].filter(id=>!order.includes(id)).length;
+  state.order=order;state.paste=head;state.pasteDay=today;
+  for(const id of order){const it=state.items.find(i=>i.id===id);if(st(it).past)past++}
+  state.diff={n:order.length,added,same,past,gone};
+  prune();
+  return state.diff;
+}
+function prune(){
+  const cut=Date.now()-60*DAY;
+  state.log=state.log.filter(e=>e[2]>=cut&&e[0]<state.acc.length);
+  const used=new Set(state.log.map(e=>e[1]));
+  state.items=state.items.filter(it=>it.pin||state.order.includes(it.id)||used.has(it.id));
+}
+const hoursOf=it=>/오픈/.test(it.note)?[...it.note.matchAll(/(\d{1,2})\s*시/g)].map(x=>+x[1]).filter(h=>h<24).sort((a,b)=>a-b):[];
+const groupOf=it=>hoursOf(it).length?'time':(it.r==='week'||it.r==='month')?'cycle':(it.r==='once'||!it.pin)?'new':'routine';
+function st(it){
+  const a=state.cur,now=Date.now(),today=dk(new Date());
+  const es=state.log.filter(e=>e[0]===a&&e[1]===it.id);
+  const last=es.length?es[es.length-1][2]:0;
+  const lt=!!last&&dk(new Date(last))===today;
+  let d=lt,msg='';
+  if(it.r==='once'){d=!!last;if(d&&!lt)msg=md(dk(new Date(last)))+' 받음'}
+  else if(it.r==='r10'){const b=new Date();b.setHours(10,0,0,0);if(now<+b)b.setDate(b.getDate()-1);d=last>=+b;msg='10시 리셋'}
+  else if(it.r==='week'){msg='7일마다';if(last&&now-last<7*DAY){d=true;const n=new Date(last+7*DAY);msg=(n.getMonth()+1)+'/'+n.getDate()+' '+pad(n.getHours())+':'+pad(n.getMinutes())+'부터 다시'}}
+  else if(it.r==='month'){const m=today.slice(0,7),c=es.filter(e=>dk(new Date(e[2])).startsWith(m)).length;d=lt||c>=it.cap;msg='이번 달 '+c+'/'+it.cap+'회'}
+  return{d,past:d&&!lt,msg};
+}
+function openMsg(it){
+  const hs=hoursOf(it);if(!hs.length)return'';
+  const h=new Date().getHours();
+  if(hs.includes(h))return'지금 열림';
+  const n=hs.find(x=>x>h);
+  return n!==undefined?n+':00 오픈':'내일 '+hs[0]+':00 오픈';
+}
+const todayItems=()=>{
+  const ids=[...state.order,...state.items.filter(i=>i.pin&&!state.order.includes(i.id)).map(i=>i.id)];
+  return ids.map(id=>state.items.find(i=>i.id===id)).filter(Boolean);
+};
+const won=n=>n.toLocaleString('ko-KR');
+const amtOf=it=>it.amt>0?won(it.amt)+'원':'랜덤';
+const isNew=it=>it.first&&it.first===state.pasteDay&&it.first!==state.initDay;
+
+function rowHTML({it,s}){
+  const om=openMsg(it),tags=(isNew(it)?'<span class="tag new">NEW</span>':'')+(om?'<span class="tag hot">'+esc(om)+'</span>':'')+(s.msg?'<span class="tag">'+esc(s.msg)+'</span>':'');
+  const o=opened.has(it.id);
+  return '<li class="row'+(s.d?' done':'')+(o?' open':'')+'" data-id="'+it.id+'">'+
+    '<button class="chk" data-act="tog" aria-pressed="'+s.d+'" aria-label="'+esc(it.t)+' 완료 표시">'+CHECK+'</button>'+
+    '<button class="main" data-act="more" aria-expanded="'+o+'"><span class="t">'+esc(it.t)+'</span><span class="tags">'+tags+'</span></button>'+
+    '<span class="amt'+(it.amt>0?'':' rnd')+'">'+amtOf(it)+'</span>'+
+    '<a class="go" data-act="go" href="'+esc(it.urls[0])+'" target="_blank" rel="noopener">'+(s.d?'다시':'열기')+'</a>'+
+    '<div class="more">'+(it.note?'<p class="note">'+esc(it.note)+'</p>':'')+'<div class="lks">'+
+    it.urls.slice(1).map((u,k)=>'<a class="lk" data-act="go" href="'+esc(u)+'" target="_blank" rel="noopener">링크 '+(k+2)+'</a>').join('')+
+    '<button class="ghost" data-act="pin" type="button">'+(it.pin?'매일 고정 해제':'매일 고정')+'</button></div></div></li>';
+}
+
+function render(){
+  const now=new Date(),today=dk(now),a=state.cur;
+  $('#date').textContent=(now.getMonth()+1)+'월 '+now.getDate()+'일 ('+WD[now.getDay()]+')';
+  $('#accs').innerHTML=state.acc.map((n,i)=>'<button class="chip" data-acc="'+i+'" aria-pressed="'+(i===a)+'">'+esc(n)+'</button>').join('')+'<button class="chip add" id="addacc" type="button">+ 계정</button>';
+  const rows=todayItems().map(it=>({it,s:st(it),g:groupOf(it)}));
+  const act=rows.filter(x=>!x.s.past),past=rows.filter(x=>x.s.past);
+  const mine=state.log.filter(e=>e[0]===a);
+  const earned=mine.filter(e=>dk(new Date(e[2]))===today).reduce((s,e)=>s+e[3],0);
+  $('#earned').textContent=won(earned);
+  $('#avail').textContent=won(act.reduce((s,x)=>s+x.it.amt,0));
+  const ord=GROUPS.flatMap(([g])=>act.filter(x=>x.g===g).sort((p,q)=>g==='new'?q.it.amt-p.it.amt:0));
+  $('#coins').innerHTML=ord.map(x=>'<span class="coin'+(x.s.d?' on':'')+'">N</span>').join('');
+  const left=ord.filter(x=>!x.s.d);
+  $('#cnt').textContent=(act.length-left.length)+' / '+act.length+'개 완료';
+  const m=today.slice(0,7);
+  $('#month').textContent='이번 달 '+won(mine.filter(e=>dk(new Date(e[2])).startsWith(m)).reduce((s,e)=>s+e[3],0))+'원';
+  const fresh=state.pasteDay===today,showBox=!fresh||pasteOpen;
+  $('#pbox').style.display=showBox?'':'none';
+  $('#pline').style.display=state.pasteDay&&!showBox?'':'none';
+  $('#ptitle').textContent=fresh?'모음글 다시 불러오기':'오늘('+md(today)+') 모음글을 붙여넣어 주세요';
+  const df=state.diff;
+  $('#pinfo').textContent=state.pasteDay?((state.pasteSrc==='auto'&&state.autoInfo?'자동 · 블로그 '+state.autoInfo.n+'곳 '+state.autoInfo.at.slice(11)+' · ':'')+md(state.pasteDay)+' 모음글'+(df?' · 새 항목 '+df.added+' · 그대로 '+df.same+(df.past?' · 이미 받음 '+df.past:'')+(df.gone?' · 빠짐 '+df.gone:''):'')):'';
+  const nx=$('#next');
+  const pick=left.find(x=>!hoursOf(x.it).length||openMsg(x.it)==='지금 열림')||left[0];
+  if(pick){const it=pick.it;nx.href=it.urls[0];nx.dataset.id=it.id;nx.classList.remove('off');$('#nextT').textContent=it.t+(/원/.test(it.t)?'':' · '+amtOf(it));nx.lastElementChild.textContent='열기'}
+  else{nx.removeAttribute('href');delete nx.dataset.id;nx.classList.add('off');$('#nextT').textContent=act.length?'오늘 받을 건 다 받았어요':'모음글을 붙여넣어 시작하세요';nx.lastElementChild.textContent=act.length?'완료':''}
+  $('#hide').textContent=hideDone?'완료 항목 숨기는 중 · 모두 보기':'완료 항목도 보는 중 · 숨기기';
+  $('#hide').setAttribute('aria-pressed',hideDone);
+  let html='';
+  for(const [g,name] of GROUPS){
+    const all=ord.filter(x=>x.g===g);if(!all.length)continue;
+    const rest=all.filter(x=>!x.s.d),sum=rest.reduce((s,x)=>s+x.it.amt,0);
+    const vis=hideDone?rest:all;
+    html+='<section class="grp"><div class="gh'+(rest.length?'':' fin')+'"><h3>'+name+'</h3><span>'+(all.length-rest.length)+'/'+all.length+(rest.length?' · 남은 '+won(sum)+'원':' 완료')+'</span></div>'+(vis.length?'<ul>'+vis.map(rowHTML).join('')+'</ul>':'')+'</section>';
+  }
+  if(past.length)html+='<details class="grp pastgrp"><summary>이미 받은 항목 '+past.length+'개</summary><ul>'+past.map(rowHTML).join('')+'</ul></details>';
+  if(!rows.length)html='<div class="empty">위 칸에 오늘 모음글을 붙여넣어 주세요.</div>';
+  else if(hideDone&&!left.length)html='<div class="empty">오늘 남은 항목이 없어요. 수고했어요!</div>'+html;
+  const pg=document.querySelector('.pastgrp'),wasOpen=pg&&pg.open;
+  $('#groups').innerHTML=html;
+  if(wasOpen&&document.querySelector('.pastgrp'))document.querySelector('.pastgrp').open=true;
+  const days=[];for(let i=13;i>=0;i--){const d=new Date(now);d.setDate(d.getDate()-i);const k=dk(d);days.push([d,mine.filter(e=>dk(new Date(e[2]))===k).reduce((s,e)=>s+e[3],0)])}
+  const mx=Math.max(1,...days.map(x=>x[1]));
+  $('#hist').innerHTML=days.slice().reverse().map(([d,v])=>'<div class="hr"><span>'+(d.getMonth()+1)+'/'+d.getDate()+' ('+WD[d.getDay()]+')</span><i'+(v?'':' class="z"')+' style="width:'+(v/mx*100).toFixed(1)+'%"></i><span>'+won(v)+'원</span></div>').join('');
+  const sums={};for(const e of mine){const k=dk(new Date(e[2]));sums[k]=(sums[k]||0)+e[3]}
+  const ks=Object.keys(sums);
+  $('#mTot').textContent=won(ks.filter(k=>k.startsWith(m)).reduce((s,k)=>s+sums[k],0))+'원';
+  $('#wTot').textContent=won(days.slice(-7).reduce((s,x)=>s+x[1],0))+'원';
+  $('#dAvg').textContent=won(ks.length?Math.round(ks.reduce((s,k)=>s+sums[k],0)/ks.length):0)+'원';
+}
+
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(state))}catch(e){}}
+async function push(){
+  if(!dbRef)return;
+  if(writing){dirty=true;return}
+  writing=true;
+  try{await dbRef.set(JSON.parse(JSON.stringify(state)))}
+  catch(e){if(e&&e.code==='quota_exceeded')setSync('저장 공간이 가득 찼어요. 백업 후 오래된 기록을 지워 주세요.')}
+  writing=false;
+  if(dirty){dirty=false;push()}
+}
+function save(){state.upd=Date.now();saveLocal();clearTimeout(timer);timer=setTimeout(push,800);render()}
+const setSync=t=>{$('#sync').textContent=t};
+
+function toast(t,fn){
+  $('#toastT').textContent=t;undoFn=fn;$('#undo').style.display=fn?'':'none';$('#toast').classList.add('on');
+  clearTimeout(toastT);toastT=setTimeout(()=>$('#toast').classList.remove('on'),4000);
+}
+function mark(it){
+  state.log.push([state.cur,it.id,Date.now(),it.amt]);
+  const n=state.log.length-1;
+  toast(it.t+' 완료',()=>{state.log.splice(n,1);save()});
+}
+function unmark(it){
+  for(let i=state.log.length-1;i>=0;i--){const e=state.log[i];if(e[0]===state.cur&&e[1]===it.id){const r=state.log.splice(i,1)[0];toast(it.t+' 완료 취소',()=>{state.log.push(r);state.log.sort((x,y)=>x[2]-y[2]);save()});return}}
+}
+function applyAuto(){
+  const r=autoDoc;
+  if(!r||!stateReady||r.date!==dk(new Date())||state.autoAt===r.at)return;
+  if(state.pasteDay===r.date&&state.pasteSrc==='manual')return;
+  const res=loadPaste(r.text);if(!res)return;
+  state.autoAt=r.at;state.pasteSrc='auto';
+  state.autoInfo={at:String(r.at),n:Array.isArray(r.sources)?r.sources.length:0};
+  save();toast('오늘 목록을 자동으로 불러왔어요 · '+res.n+'개',null);
+}
+function doLoad(){
+  const r=loadPaste($('#paste').value);
+  if(!r){$('#pmsg').textContent='링크를 찾지 못했어요. 글 본문 전체를 복사했는지 확인해 주세요.';return}
+  state.pasteSrc='manual';
+  $('#pmsg').textContent='';$('#paste').value='';pasteOpen=false;save();
+  toast(r.n+'개 정리 · 새 항목 '+r.added+'개',null);
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+$('#groups').addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const it=state.items.find(i=>i.id===b.closest('li').dataset.id);if(!it)return;
+  const act=b.dataset.act;
+  if(act==='go'){if(!st(it).d){mark(it);setTimeout(save,50)}return}
+  if(act==='tog'){st(it).d?unmark(it):mark(it);save()}
+  if(act==='pin'){it.pin=!it.pin;save()}
+  if(act==='more'){opened.has(it.id)?opened.delete(it.id):opened.add(it.id);render()}
+});
+$('#next').addEventListener('click',()=>{
+  const it=state.items.find(i=>i.id===$('#next').dataset.id);
+  if(it&&!st(it).d){mark(it);setTimeout(save,50)}
+});
+$('#undo').addEventListener('click',()=>{if(undoFn){undoFn();undoFn=null}$('#toast').classList.remove('on')});
+$('#hide').addEventListener('click',()=>{hideDone=!hideDone;render()});
+$('#reopen').addEventListener('click',()=>{pasteOpen=true;render();$('#paste').focus()});
+$('#load').addEventListener('click',doLoad);
+$('#paste').addEventListener('paste',()=>setTimeout(()=>{if(parse($('#paste').value).items.length)doLoad()},0));
+$('#accs').addEventListener('click',e=>{
+  const b=e.target.closest('.chip');if(!b)return;
+  if(b.id==='addacc'){$('#accform').classList.toggle('on');$('#accname').focus();return}
+  state.cur=+b.dataset.acc;saveLocal();render();
+});
+$('#accform').addEventListener('submit',e=>{
+  e.preventDefault();const n=$('#accname').value.trim();if(!n)return;
+  state.acc.push(n);state.cur=state.acc.length-1;$('#accname').value='';$('#accform').classList.remove('on');save();
+});
+$('#delacc').addEventListener('click',()=>{
+  if(state.cur===0){$('#bmsg').textContent='본계정은 삭제할 수 없어요.';return}
+  const b=$('#delacc');
+  if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='한 번 더 눌러 “'+state.acc[state.cur]+'” 삭제';return}
+  b.dataset.sure='';b.textContent='현재 계정 삭제';
+  const c=state.cur;state.acc.splice(c,1);
+  state.log=state.log.filter(e=>e[0]!==c).map(e=>e[0]>c?[e[0]-1,e[1],e[2],e[3]]:e);
+  state.cur=0;save();$('#bmsg').textContent='계정을 삭제했어요.';
+});
+$('#copy').addEventListener('click',async()=>{
+  try{await navigator.clipboard.writeText(JSON.stringify(state));$('#bmsg').textContent='복사했어요. 메모장 등에 보관하세요.'}
+  catch(e){$('#restore').value=JSON.stringify(state);$('#bmsg').textContent='복사가 막혀 있어 아래 칸에 넣었어요. 직접 복사해 주세요.'}
+});
+$('#doRestore').addEventListener('click',()=>{
+  try{const s=JSON.parse($('#restore').value);if(!s||s.v!==1||!Array.isArray(s.items)||!Array.isArray(s.log))throw 0;state=s;state.cur=0;save();$('#restore').value='';$('#bmsg').textContent='복원했어요.'}
+  catch(e){$('#bmsg').textContent='데이터 형식이 맞지 않아요.'}
+});
+
+try{const s=JSON.parse(localStorage.getItem(LS));if(s&&s.v===1)state=s}catch(e){}
+if(!state){state=blank();loadPaste($('#seed').textContent);state.pasteDay='2026-12-07';state.diff=null;state.initDay='2026-12-07';for(const it of state.items)it.first='2026-12-07';state.upd=0}
+if(state.cur>=state.acc.length)state.cur=0;
+prune();render();
+setInterval(render,60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+
+(()=>{
+  setSync('체크 기록은 이 휴대폰(브라우저)에만 저장돼요. 다른 기기로 옮길 땐 아래 백업을 쓰세요.');
+  stateReady=true;
+  const pull=async()=>{try{
+    const r=await (await fetch('data/latest.json?t='+Date.now(),{cache:'no-store'})).json();
+    if(r&&typeof r.text==='string'&&typeof r.date==='string'&&typeof r.at==='string'){autoDoc=r;applyAuto()}
+  }catch(e){}};
+  pull();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
+})();
+}
+</script>
+</body>
+</html>
