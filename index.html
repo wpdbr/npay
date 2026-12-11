@@ -134,7 +134,7 @@ details.bk summary{cursor:pointer;color:var(--mut);font-size:14px;min-height:44p
     <div class="sub"><span id="cnt"></span><span id="month"></span></div>
   </section>
 
-  <div class="pline" id="pline"><span id="pinfo"></span><button class="btn alt sm" id="reopen" type="button">다시 붙여넣기</button></div>
+  <div class="pline" id="pline"><span id="pinfo"></span><button class="btn alt sm" id="reopen" type="button">글 더 붙여넣기</button></div>
   <section class="pbox" id="pbox">
     <b id="ptitle">오늘 모음글을 붙여넣어 주세요</b>
     <div class="pauto" id="pauto" role="status"></div>
@@ -272,23 +272,45 @@ function parse(text){
   }
   return{head:clean(head),items:out.filter(x=>x.urls.length)};
 }
-function loadPaste(text){
+// 같은 적립인지 보는 열쇠: eventId > 광고 번호 > 추적용 글자를 뗀 주소
+function keyOf(u){
+  let m=u.match(/[?&]eventId=([\w-]+)/);if(m)return'ev:'+m[1];
+  m=u.match(/\/ads\/(\d+)/);if(m)return'ads:'+m[1];
+  try{
+    const x=new URL(u);
+    for(const k of [...x.searchParams.keys()])if(/^(utm_|fbclid$|gclid$|n_)/i.test(k))x.searchParams.delete(k);
+    x.searchParams.sort();
+    return'u:'+x.host.toLowerCase()+x.pathname.replace(/\/+$/,'')+x.search;
+  }catch(e){return'u:'+u.split('#')[0]}
+}
+const keysOf=it=>new Set([it.key,...(it.urls||[])].filter(Boolean).map(keyOf));
+// src: 'auto' | 'manual'. 같은 날 두 번째부터는 목록을 바꾸지 않고 합친다.
+function loadPaste(text,src){
   const {head,items}=parse(text);if(!items.length)return null;
-  const today=dk(new Date()),order=[],prev=new Set(state.order);let added=0,past=0,same=0;
+  const today=dk(new Date()),merge=state.pasteDay===today,prev=new Set(state.order);
+  const order=merge?[...state.order]:[];let added=0,past=0,same=0,newToday=0;
   for(const p of items){
-    const key=p.urls[0],ru=ruleOf(p.t+' '+p.note,p.urls);
-    let it=state.items.find(x=>x.key===key);
-    if(!it){it={id:'a'+(++state.seq).toString(36),key,first:today,pin:ru.r!=='once'&&!/이벤트 기간/.test(p.note)};state.items.push(it);added++}
+    const ks=p.urls.map(keyOf),ru=ruleOf(p.t+' '+p.note,p.urls);
+    let it=state.items.find(x=>{const s=keysOf(x);return ks.some(k=>s.has(k))});
+    if(!it){it={id:'a'+(++state.seq).toString(36),key:p.urls[0],first:today,pin:ru.r!=='once'&&!/이벤트 기간/.test(p.note)};state.items.push(it);added++}
+    else if(order.includes(it.id)){
+      // 오늘 목록에 이미 있는 적립: 이름·규칙은 그대로, 새 입구 링크만 보탠다
+      const s=keysOf(it);for(const u of p.urls)if(!s.has(keyOf(u))){it.urls.push(u);s.add(keyOf(u))}
+      if(!it.note&&p.note)it.note=p.note;
+      same++;continue;
+    }
     else{if(prev.has(it.id)||it.pin)same++;if(ru.r==='day'&&it.r&&it.r!=='day'&&it.r!=='once'){ru.r=it.r;ru.cap=it.cap}}
     Object.assign(it,{t:p.t,amt:p.amt,note:p.note||it.note||'',urls:p.urls,r:ru.r,cap:ru.cap||0,src:today});
-    if(!order.includes(it.id))order.push(it.id);
+    order.push(it.id);newToday++;
   }
-  const alt=new Set(items.flatMap(p=>p.urls.slice(1)));
-  for(const it of state.items)if(!order.includes(it.id)&&alt.has(it.key))it.pin=false;
-  const gone=[...prev].filter(id=>!order.includes(id)).length;
-  state.order=order;state.paste=head;state.pasteDay=today;
+  const alt=new Set(items.flatMap(p=>p.urls.slice(1).map(keyOf)));
+  for(const it of state.items)if(!order.includes(it.id)&&[...keysOf(it)].some(k=>alt.has(k)))it.pin=false;
+  const gone=merge?0:[...prev].filter(id=>!order.includes(id)).length;
+  state.order=order;if(!merge||!state.paste)state.paste=head;state.pasteDay=today;
   for(const id of order){const it=state.items.find(i=>i.id===id);if(st(it).past)past++}
-  state.diff={n:order.length,added,same,past,gone};
+  const mx=merge&&state.mix&&state.mix.day===today?state.mix:{day:today,auto:0,manual:0};
+  mx[src==='auto'?'auto':'manual']+=newToday;state.mix=mx;
+  state.diff={n:order.length,added,same,past,gone,merged:merge,newToday};
   prune();
   return state.diff;
 }
@@ -359,7 +381,7 @@ function render(){
   const fresh=state.pasteDay===today,showBox=!fresh||pasteOpen;
   $('#pbox').style.display=showBox?'':'none';
   $('#pline').style.display=state.pasteDay&&!showBox?'':'none';
-  $('#ptitle').textContent=fresh?'모음글 다시 불러오기':'오늘('+md(today)+') 모음글을 붙여넣어 주세요';
+  $('#ptitle').textContent=fresh?'다른 모음글 합치기 (겹치는 항목은 하나로)':'오늘('+md(today)+') 모음글을 붙여넣어 주세요';
   let au='';
   if(!fresh){
     const h=now.getHours(),ad=autoDoc&&autoDoc.date===today?autoDoc:null;
@@ -368,7 +390,8 @@ function render(){
   }
   $('#pauto').textContent=au;
   const df=state.diff;
-  $('#pinfo').textContent=state.pasteDay?((state.pasteSrc==='auto'&&state.autoInfo?'자동 · 블로그 '+state.autoInfo.n+'곳 '+state.autoInfo.at.slice(11)+' · ':'')+md(state.pasteDay)+' 모음글'+(df?' · 새 항목 '+df.added+' · 그대로 '+df.same+(df.past?' · 이미 받음 '+df.past:'')+(df.gone?' · 빠짐 '+df.gone:''):'')):'';
+  const mix=state.mix&&state.mix.day===today&&fresh?state.mix:null;
+  $('#pinfo').textContent=mix&&mix.auto&&mix.manual?'오늘 목록 '+state.order.length+'개 · 자동 '+mix.auto+' + 붙여넣기 새 항목 '+mix.manual+(state.autoInfo?' · 자동 '+state.autoInfo.at.slice(11):''):state.pasteDay?((state.pasteSrc==='auto'&&state.autoInfo?'자동 · 블로그 '+state.autoInfo.n+'곳 '+state.autoInfo.at.slice(11)+' · ':'')+md(state.pasteDay)+' 모음글'+(df?' · 새 항목 '+df.added+' · 그대로 '+df.same+(df.past?' · 이미 받음 '+df.past:'')+(df.gone?' · 빠짐 '+df.gone:''):'')):'';
   const nx=$('#next');
   const pick=left.find(x=>!hoursOf(x.it).length||openMsg(x.it)==='지금 열림')||left[0];
   if(pick){const it=pick.it;nx.href=it.urls[0];nx.dataset.id=it.id;nx.classList.remove('off');$('#nextT').textContent=it.t+(/원/.test(it.t)?'':' · '+amtOf(it));nx.lastElementChild.textContent='열기'}
@@ -426,18 +449,17 @@ function unmark(it){
 function applyAuto(){
   const r=autoDoc;
   if(!r||!stateReady||r.date!==dk(new Date())||state.autoAt===r.at)return;
-  if(state.pasteDay===r.date&&state.pasteSrc==='manual')return;
-  const res=loadPaste(r.text);if(!res)return;
-  state.autoAt=r.at;state.pasteSrc='auto';
+  const res=loadPaste(r.text,'auto');if(!res)return;
+  state.autoAt=r.at;if(!res.merged)state.pasteSrc='auto';
   state.autoInfo={at:String(r.at),n:Array.isArray(r.sources)?r.sources.length:0};
-  save();toast('오늘 목록을 자동으로 불러왔어요 · '+res.n+'개',null);
+  save();toast(res.merged?'자동 목록을 합쳤어요 · 새 항목 '+res.newToday+'개':'오늘 목록을 자동으로 불러왔어요 · '+res.n+'개',null);
 }
 function doLoad(){
-  const r=loadPaste($('#paste').value);
+  const r=loadPaste($('#paste').value,'manual');
   if(!r){$('#pmsg').textContent='링크를 찾지 못했어요. 글 본문 전체를 복사했는지 확인해 주세요.';return}
-  state.pasteSrc='manual';
+  if(!r.merged)state.pasteSrc='manual';
   $('#pmsg').textContent='';$('#paste').value='';pasteOpen=false;save();
-  toast(r.n+'개 정리 · 새 항목 '+r.added+'개',null);
+  toast(r.merged?'오늘 목록에 합쳤어요 · 새 항목 '+r.newToday+'개 · 겹침 '+r.same+'개':r.n+'개 정리 · 새 항목 '+r.added+'개',null);
   window.scrollTo({top:0,behavior:'smooth'});
 }
 
