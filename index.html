@@ -14,9 +14,10 @@
    COLOUR Naver green card, white/near-black ground, gold coins, plain ink
    TYPE Noto Sans KR 900 for figures + Noto Sans KR text
    LAYOUT one 640px column: card, paste box, next button, grouped compact list, history */
-:root{color-scheme:light dark;--bg:light-dark(#f2f5f3,#0c120e);--card:light-dark(#ffffff,#151d18);--ink:light-dark(#101813,#e9f0eb);--mut:light-dark(#56665b,#97a89c);--line:light-dark(#e1e8e3,#26332b);--g:#03c75a;--gd:light-dark(#02813a,#46de8c);--gbg:light-dark(#e6f8ee,#12301f);--gold:#ffc21a;--hot:light-dark(#fff1c7,#3a2e0a);--hotk:light-dark(#7a5200,#ffd666);--new:light-dark(#ff4d4f,#ff7875)}
-:root[data-theme=light]{color-scheme:light}
-:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light dark;--g:#03c75a;--gold:#ffc21a;--bg:#f2f5f3;--card:#ffffff;--ink:#101813;--mut:#56665b;--line:#e1e8e3;--gd:#02813a;--gbg:#e6f8ee;--hot:#fff1c7;--hotk:#7a5200;--new:#ff4d4f}
+@media (prefers-color-scheme:dark){:root{--bg:#0c120e;--card:#151d18;--ink:#e9f0eb;--mut:#97a89c;--line:#26332b;--gd:#46de8c;--gbg:#12301f;--hot:#3a2e0a;--hotk:#ffd666;--new:#ff7875}}
+:root[data-theme=light]{color-scheme:light;--bg:#f2f5f3;--card:#ffffff;--ink:#101813;--mut:#56665b;--line:#e1e8e3;--gd:#02813a;--gbg:#e6f8ee;--hot:#fff1c7;--hotk:#7a5200;--new:#ff4d4f}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0c120e;--card:#151d18;--ink:#e9f0eb;--mut:#97a89c;--line:#26332b;--gd:#46de8c;--gbg:#12301f;--hot:#3a2e0a;--hotk:#ffd666;--new:#ff7875}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
@@ -31,7 +32,7 @@ h1{font-size:22px;line-height:1.1;margin:0;font-weight:900;letter-spacing:-.02em
 .accform{display:none;gap:8px;margin-bottom:12px}
 .accform.on{display:flex}
 input,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;width:100%}
-input:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:3px solid color-mix(in srgb,var(--g) 60%,transparent);outline-offset:2px}
+input:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:3px solid var(--g);outline:3px solid color-mix(in srgb,var(--g) 60%,transparent);outline-offset:2px}
 .card{background:var(--g);color:#fff;border-radius:22px;padding:20px 20px 18px;position:relative;overflow:hidden}
 .card::after{content:"";position:absolute;right:-60px;top:-70px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.09)}
 .big{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;position:relative;z-index:1}
@@ -231,28 +232,59 @@ const DAY=864e5,LS='npay-stamp-v1',WD='일월화수목금토';
 const CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const URL_RE=/https?:\/\/[^\s<>"')\]]+/g;
 const GROUPS=[['new','오늘의 클릭 적립'],['routine','매일 루틴'],['time','시간 맞춰 받기'],['cycle','주간 · 월간']];
-let state,dbRef=null,writing=false,dirty=false,timer=0,hideDone=true,pasteOpen=false,undoFn=null,toastT=0,autoDoc=null,stateReady=false;
+let state,dbRef=null,writing=false,dirty=false,timer=0,hideDone=true,pasteOpen=false,undoFn=null,toastT=0,autoDoc=null,stateReady=false,restored=false;
+const bootPastes=[];
 const opened=new Set();
 
 const blank=()=>({v:1,upd:0,acc:['본계정'],cur:0,items:[],order:[],paste:'',pasteDay:'',diff:null,log:[],seq:0,initDay:dk(new Date())});
 
+// 자동 목록에 허용하는 주소. npay/collect.py 의 ALLOW 와 같아야 한다.
+const AUTO_ALLOW=/^https:\/\/(campaign2\.naver\.com\/npay\/(v2|branddraw)\b|(home|insurance)\.pay\.naver\.com\/|external-token\.pay\.naver\.com\/entry\/|new-m\.pay\.naver\.com\/(historybenefit|public\/sharing)\b|point\.pay\.naver\.com\/(main|mission-detail|pc\/mission-detail)\b|mycar\.naver\.com\/|ofw\.adison\.co\/u\/naverpay\/)/;
+function safeUrl(u){try{return typeof u==='string'&&new URL(u).protocol==='https:'?u:''}catch(e){return''}}
+// 저장·복원·클라우드 데이터 검사. 뼈대가 깨졌으면 null, 망가진 낱개 항목은 버린다.
+function validateState(s){
+  const obj=x=>!!x&&typeof x==='object'&&!Array.isArray(x),str=x=>typeof x==='string'?x:'',num=x=>Number.isFinite(x)?x:0;
+  if(!obj(s)||s.v!==1||!Array.isArray(s.items)||!Array.isArray(s.log))return null;
+  if(s.acc!==undefined&&!Array.isArray(s.acc))return null;
+  const o=JSON.parse(JSON.stringify(s));
+  o.acc=(o.acc||[]).map(a=>String(a));if(!o.acc.length)o.acc=['본계정'];
+  o.items=o.items.filter(i=>obj(i)&&typeof i.id==='string'&&Array.isArray(i.urls)).map(i=>{
+    i.urls=i.urls.filter(safeUrl);i.key=str(i.key)||i.urls[0];i.t=str(i.t)||'링크';i.note=str(i.note);i.amt=num(i.amt);i.cap=num(i.cap);return i}).filter(i=>i.urls.length);
+  o.log=o.log.filter(e=>Array.isArray(e)&&Number.isInteger(e[0])&&e[0]>=0&&typeof e[1]==='string'&&Number.isFinite(e[2])&&Number.isFinite(e[3]));
+  o.order=Array.isArray(o.order)?o.order.filter(x=>typeof x==='string'):[];
+  o.cur=Number.isInteger(o.cur)&&o.cur>=0&&o.cur<o.acc.length?o.cur:0;
+  o.upd=num(o.upd);o.seq=num(o.seq);
+  for(const k of ['paste','pasteDay','initDay'])o[k]=str(o[k]);
+  if(!obj(o.diff))o.diff=null;
+  if(!obj(o.mix))delete o.mix;
+  if(!obj(o.autoInfo)||typeof o.autoInfo.at!=='string')delete o.autoInfo;
+  return o;
+}
 function ruleOf(text,urls){
   if(urls.some(u=>/click-point/.test(u)))return{r:'once'};
   if(/10시\s*리셋/.test(text))return{r:'r10'};
-  if(/일주일|주간|7일/.test(text))return{r:'week'};
+  if(/일주일|주간|7일\s*(마다|단위|리셋|에\s*(한|1)\s*번)/.test(text))return{r:'week'};
   const m=text.match(/월\s*(\d+)\s*회/);
   if(m)return{r:'month',cap:+m[1]};
   return{r:'day'};
 }
 const clean=s=>s.replace(/^[^\p{L}\p{N}]+/u,'').replace(/^\d+[.)]\s*/,'').trim();
+// 제목에서 받을 금액: '+'로 이은 것만 합산. 기본 금액·범위의 최솟값을 쓰고, '1000원 이상' 같은 조건 금액은 뺀다.
+function amountOf(t){
+  let s=t.replace(/(\d),(?=\d{3})/g,'$1');
+  const base=s.match(/기본\s*(\d+)\s*원/);if(base)return+base[1];
+  s=s.replace(/(\d+)\s*원?\s*[~∼～]\s*\d+\s*원/g,'$1원').replace(/\d+\s*원\s*(이상|이하|당|결제|구매|충전|주문|사용)/g,'');
+  const chain=s.match(/\d+\s*원(\s*\+\s*[^\d+]{0,10}\d+\s*원)+/);
+  if(chain)return chain[0].match(/\d+(?=\s*원)/g).reduce((a,b)=>a+ +b,0);
+  const m=s.match(/(\d+)\s*원/);return m?+m[1]:0;
+}
 function mk(line){
   const s=clean(line),k=s.indexOf(' - ');
   const t=(k<0?s:s.slice(0,k)).trim()||'링크',note=k<0?'':s.slice(k+3).trim();
-  let amt=0;for(const m of t.matchAll(/(\d+)\s*원/g))amt+=+m[1];
-  return{t,amt,note,urls:[]};
+  return{t,amt:amountOf(t),note,urls:[]};
 }
 function parse(text){
-  const out=[];let buf=[],cur=null,head='',lastUrl=false;
+  const out=[];let buf=[],cur=null,head='',lastUrl=false,tail=[],near=false;
   const flush=()=>{
     const ls=buf.filter(l=>l.length<=80);
     if(cur&&ls.length)cur.note+=(cur.note?' · ':'')+ls.join(' · ');
@@ -260,16 +292,18 @@ function parse(text){
     buf=[];
   };
   for(const raw of text.split(/\r?\n/)){
-    const line=raw.trim();if(!line)continue;
+    const line=raw.trim();if(!line){near=false;continue}
     const us=line.match(URL_RE);
     if(us){
       const rest=line.replace(URL_RE,'').replace(/[:：]\s*$/,'').trim();
       if(!lastUrl||rest){const tl=rest||buf.pop()||'링크';flush();cur=mk(tl);out.push(cur)}
       buf=[];
       for(const u of us)if(u.startsWith('https://')&&!cur.urls.includes(u))cur.urls.push(u);
-      lastUrl=true;
-    }else{buf.push(line);lastUrl=false}
+      lastUrl=true;tail=[];near=true;
+    }else{buf.push(line);lastUrl=false;if(near&&tail.length<2)tail.push(line)}
   }
+  // 마지막 링크 바로 아래 설명 (최대 2줄, 빈 줄 전까지)
+  if(cur){buf=tail;flush()}
   return{head:clean(head),items:out.filter(x=>x.urls.length)};
 }
 // 같은 적립인지 보는 열쇠: eventId > 광고 번호 > 추적용 글자를 뗀 주소
@@ -284,14 +318,34 @@ function keyOf(u){
   }catch(e){return'u:'+u.split('#')[0]}
 }
 const keysOf=it=>new Set([it.key,...(it.urls||[])].filter(Boolean).map(keyOf));
+// 이름 끝의 (괄호)와 '3원 1' 같은 입구 번호를 뗀 이름. npay/collect.py 의 base_name 과 같은 기준
+function baseName(t){
+  t=String(t||'').replace(/(\s*\([^)]*\))+$/,'').trim();
+  const cut=t.replace(/(?:\s\d{1,2}|\s*[①-⑳])$/,'').trim();
+  return /\d+\s*원/.test(cut)?cut:t;
+}
+// 같은 적립인가? 고유 번호(eventId·광고 번호)가 둘 다 있으면 번호로만 판단한다.
+// 한쪽만 있으면 여러 적립이 함께 쓰는 보조 링크일 수 있어서 이름까지 같아야 한다.
+function sameItem(a,b){
+  const ka=[...keysOf(a)],kb=keysOf(b),own=k=>/^(ev|ads):/.test(k);
+  const sa=ka.some(own),sb=[...kb].some(own);
+  if(sa&&sb)return ka.some(k=>own(k)&&kb.has(k));
+  return ka.some(k=>kb.has(k))&&((!sa&&!sb)||baseName(a.t)===baseName(b.t));
+}
+function findSame(items,p){
+  const own=[...keysOf(p)].filter(k=>/^(ev|ads):/.test(k));
+  return items.find(x=>{const s=keysOf(x);return own.some(k=>s.has(k))})||items.find(x=>sameItem(x,p));
+}
 // src: 'auto' | 'manual'. 같은 날 두 번째부터는 목록을 바꾸지 않고 합친다.
 function loadPaste(text,src){
-  const {head,items}=parse(text);if(!items.length)return null;
+  let {head,items}=parse(text);
+  if(src==='auto'){for(const p of items)p.urls=p.urls.filter(u=>AUTO_ALLOW.test(u));items=items.filter(p=>p.urls.length)}
+  if(!items.length)return null;
   const today=dk(new Date()),merge=state.pasteDay===today,prev=new Set(state.order);
   const order=merge?[...state.order]:[];let added=0,past=0,same=0,newToday=0;
   for(const p of items){
-    const ks=p.urls.map(keyOf),ru=ruleOf(p.t+' '+p.note,p.urls);
-    let it=state.items.find(x=>{const s=keysOf(x);return ks.some(k=>s.has(k))});
+    const ru=ruleOf(p.t+' '+p.note,p.urls);
+    let it=findSame(state.items,p);
     if(!it){it={id:'a'+(++state.seq).toString(36),key:p.urls[0],first:today,pin:ru.r!=='once'&&!/이벤트 기간/.test(p.note)};state.items.push(it);added++}
     else if(order.includes(it.id)){
       // 오늘 목록에 이미 있는 적립: 이름·규칙은 그대로, 새 입구 링크만 보탠다
@@ -299,12 +353,11 @@ function loadPaste(text,src){
       if(!it.note&&p.note)it.note=p.note;
       same++;continue;
     }
-    else{if(prev.has(it.id)||it.pin)same++;if(ru.r==='day'&&it.r&&it.r!=='day'&&it.r!=='once'){ru.r=it.r;ru.cap=it.cap}}
+    else{if(prev.has(it.id)||it.pin)same++;const wrongWeek=it.r==='week'&&/7일/.test(p.t+' '+(p.note||it.note||''));if(ru.r==='day'&&it.r&&it.r!=='day'&&it.r!=='once'&&!wrongWeek){ru.r=it.r;ru.cap=it.cap}}
     Object.assign(it,{t:p.t,amt:p.amt,note:p.note||it.note||'',urls:p.urls,r:ru.r,cap:ru.cap||0,src:today});
     order.push(it.id);newToday++;
   }
-  const alt=new Set(items.flatMap(p=>p.urls.slice(1).map(keyOf)));
-  for(const it of state.items)if(!order.includes(it.id)&&[...keysOf(it)].some(k=>alt.has(k)))it.pin=false;
+  for(const it of state.items)if(!order.includes(it.id)&&items.some(p=>p.urls.length>1&&sameItem(it,p)))it.pin=false;
   const gone=merge?0:[...prev].filter(id=>!order.includes(id)).length;
   state.order=order;if(!merge||!state.paste)state.paste=head;state.pasteDay=today;
   for(const id of order){const it=state.items.find(i=>i.id===id);if(st(it).past)past++}
@@ -320,7 +373,8 @@ function prune(){
   const used=new Set(state.log.map(e=>e[1]));
   state.items=state.items.filter(it=>it.pin||state.order.includes(it.id)||used.has(it.id));
 }
-const hoursOf=it=>/오픈/.test(it.note)?[...it.note.matchAll(/(\d{1,2})\s*시/g)].map(x=>+x[1]).filter(h=>h<24).sort((a,b)=>a-b):[];
+const hour24=m=>{const h=+m[2],ap=(m[1]||'').toUpperCase();return(ap==='오후'||ap==='PM')&&h<12?h+12:(ap==='오전'||ap==='AM')&&h===12?0:h};
+const hoursOf=it=>/오픈/.test(it.note)?[...new Set([...it.note.matchAll(/(오전|오후|AM|PM)?\s*(\d{1,2})\s*시/gi)].map(hour24))].filter(h=>h<24).sort((a,b)=>a-b):[];
 const groupOf=it=>hoursOf(it).length?'time':(it.r==='week'||it.r==='month')?'cycle':(it.r==='once'||!it.pin)?'new':'routine';
 function st(it){
   const a=state.cur,now=Date.now(),today=dk(new Date());
@@ -352,13 +406,13 @@ const isNew=it=>it.first&&it.first===state.pasteDay&&it.first!==state.initDay;
 function rowHTML({it,s}){
   const om=openMsg(it),tags=(isNew(it)?'<span class="tag new">NEW</span>':'')+(om?'<span class="tag hot">'+esc(om)+'</span>':'')+(s.msg?'<span class="tag">'+esc(s.msg)+'</span>':'');
   const o=opened.has(it.id);
-  return '<li class="row'+(s.d?' done':'')+(o?' open':'')+'" data-id="'+it.id+'">'+
+  return '<li class="row'+(s.d?' done':'')+(o?' open':'')+'" data-id="'+esc(it.id)+'">'+
     '<button class="chk" data-act="tog" aria-pressed="'+s.d+'" aria-label="'+esc(it.t)+' 완료 표시">'+CHECK+'</button>'+
     '<button class="main" data-act="more" aria-expanded="'+o+'"><span class="t">'+esc(it.t)+'</span><span class="tags">'+tags+'</span></button>'+
     '<span class="amt'+(it.amt>0?'':' rnd')+'">'+amtOf(it)+'</span>'+
-    '<a class="go" data-act="go" href="'+esc(it.urls[0])+'" target="_blank" rel="noopener">'+(s.d?'다시':'열기')+'</a>'+
+    '<a class="go" data-act="go" href="'+esc(safeUrl(it.urls[0]))+'" target="_blank" rel="noopener">'+(s.d?'다시':'열기')+'</a>'+
     '<div class="more">'+(it.note?'<p class="note">'+esc(it.note)+'</p>':'')+'<div class="lks">'+
-    it.urls.slice(1).map((u,k)=>'<a class="lk" data-act="go" href="'+esc(u)+'" target="_blank" rel="noopener">링크 '+(k+2)+'</a>').join('')+
+    it.urls.slice(1).map((u,k)=>'<a class="lk" data-act="go" href="'+esc(safeUrl(u))+'" target="_blank" rel="noopener">링크 '+(k+2)+'</a>').join('')+
     '<button class="ghost" data-act="pin" type="button">'+(it.pin?'매일 고정 해제':'매일 고정')+'</button></div></div></li>';
 }
 
@@ -394,7 +448,7 @@ function render(){
   $('#pinfo').textContent=mix&&mix.auto&&mix.manual?'오늘 목록 '+state.order.length+'개 · 자동 '+mix.auto+' + 붙여넣기 새 항목 '+mix.manual+(state.autoInfo?' · 자동 '+state.autoInfo.at.slice(11):''):state.pasteDay?((state.pasteSrc==='auto'&&state.autoInfo?'자동 · 블로그 '+state.autoInfo.n+'곳 '+state.autoInfo.at.slice(11)+' · ':'')+md(state.pasteDay)+' 모음글'+(df?' · 새 항목 '+df.added+' · 그대로 '+df.same+(df.past?' · 이미 받음 '+df.past:'')+(df.gone?' · 빠짐 '+df.gone:''):'')):'';
   const nx=$('#next');
   const pick=left.find(x=>!hoursOf(x.it).length||openMsg(x.it)==='지금 열림')||left[0];
-  if(pick){const it=pick.it;nx.href=it.urls[0];nx.dataset.id=it.id;nx.classList.remove('off');$('#nextT').textContent=it.t+(/원/.test(it.t)?'':' · '+amtOf(it));nx.lastElementChild.textContent='열기'}
+  if(pick){const it=pick.it;nx.href=safeUrl(it.urls[0]);nx.dataset.id=it.id;nx.classList.remove('off');$('#nextT').textContent=it.t+(/원/.test(it.t)?'':' · '+amtOf(it));nx.lastElementChild.textContent='열기'}
   else{nx.removeAttribute('href');delete nx.dataset.id;nx.classList.add('off');$('#nextT').textContent=act.length?'오늘 받을 건 다 받았어요':'모음글을 붙여넣어 시작하세요';nx.lastElementChild.textContent=act.length?'완료':''}
   $('#hide').textContent=hideDone?'완료 항목 숨기는 중 · 모두 보기':'완료 항목도 보는 중 · 숨기기';
   $('#hide').setAttribute('aria-pressed',hideDone);
@@ -439,12 +493,41 @@ function toast(t,fn){
   clearTimeout(toastT);toastT=setTimeout(()=>$('#toast').classList.remove('on'),4000);
 }
 function mark(it){
-  state.log.push([state.cur,it.id,Date.now(),it.amt]);
-  const n=state.log.length-1;
-  toast(it.t+' 완료',()=>{state.log.splice(n,1);save()});
+  const entry=[state.cur,it.id,Date.now(),it.amt];
+  state.log.push(entry);
+  toast(it.t+' 완료',()=>{const i=state.log.indexOf(entry);if(i>=0){state.log.splice(i,1);save()}});
 }
+// '열기': 다른 앱으로 넘어가기 전에 바로 저장한다 (화면 갱신·클라우드 저장은 잠시 뒤)
+function markOpen(it){mark(it);state.upd=Date.now();saveLocal();setTimeout(save,50)}
 function unmark(it){
   for(let i=state.log.length-1;i>=0;i--){const e=state.log[i];if(e[0]===state.cur&&e[1]===it.id){const r=state.log.splice(i,1)[0];toast(it.t+' 완료 취소',()=>{state.log.push(r);state.log.sort((x,y)=>x[2]-y[2]);save()});return}}
+}
+// 클라우드(base) 위에 이번에 열고 나서 한 일(boot → cur)만 얹는다.
+// 기기마다 항목 id 와 계정 순서가 달라서 링크 열쇠와 계정 이름으로 맞춘다.
+function mergeBoot(base,boot,cur,pastes){
+  const prevCur=base.cur;
+  state=base;
+  for(const t of pastes)loadPaste(t,'manual');
+  const find=it=>findSame(state.items,it);
+  const ensure=it=>{let x=find(it);if(!x){x=JSON.parse(JSON.stringify(it));x.id='a'+(++state.seq).toString(36);state.items.push(x)}return x};
+  const acc=name=>{let i=state.acc.indexOf(name);if(i<0){state.acc.push(name);i=state.acc.length-1}return i};
+  for(const n of cur.acc)if(!boot.acc.includes(n))acc(n);
+  const sig=e=>e[0]+'|'+e[1]+'|'+e[2],had=new Set(boot.log.map(sig)),has=new Set(cur.log.map(sig));
+  for(const e of cur.log){
+    if(had.has(sig(e)))continue;
+    const it=cur.items.find(i=>i.id===e[1]);if(!it)continue;
+    const a=acc(cur.acc[e[0]]),x=ensure(it);
+    if(!state.log.some(l=>l[0]===a&&l[1]===x.id&&l[2]===e[2]))state.log.push([a,x.id,e[2],e[3]]);
+  }
+  for(const e of boot.log){
+    if(has.has(sig(e)))continue;
+    const it=boot.items.find(i=>i.id===e[1]),x=it&&find(it);if(!x)continue;
+    const a=state.acc.indexOf(boot.acc[e[0]]);
+    state.log=state.log.filter(l=>!(l[0]===a&&l[1]===x.id&&l[2]===e[2]));
+  }
+  for(const it of cur.items){const b=boot.items.find(i=>i.id===it.id);if(b&&b.pin!==it.pin)ensure(it).pin=it.pin}
+  state.log.sort((p,q)=>p[2]-q[2]);
+  state.cur=prevCur<state.acc.length?prevCur:0;
 }
 function applyAuto(){
   const r=autoDoc;
@@ -455,9 +538,10 @@ function applyAuto(){
   save();toast(res.merged?'자동 목록을 합쳤어요 · 새 항목 '+res.newToday+'개':'오늘 목록을 자동으로 불러왔어요 · '+res.n+'개',null);
 }
 function doLoad(){
-  const r=loadPaste($('#paste').value,'manual');
+  const pasted=$('#paste').value,r=loadPaste(pasted,'manual');
   if(!r){$('#pmsg').textContent='링크를 찾지 못했어요. 글 본문 전체를 복사했는지 확인해 주세요.';return}
   if(!r.merged)state.pasteSrc='manual';
+  if(!stateReady){bootPastes.push(pasted);try{const k=LS+'-base',v=JSON.parse(localStorage.getItem(k));if(v){v.pastes=bootPastes;localStorage.setItem(k,JSON.stringify(v))}}catch(e){}}
   $('#pmsg').textContent='';$('#paste').value='';pasteOpen=false;save();
   toast(r.merged?'오늘 목록에 합쳤어요 · 새 항목 '+r.newToday+'개 · 겹침 '+r.same+'개':r.n+'개 정리 · 새 항목 '+r.added+'개',null);
   window.scrollTo({top:0,behavior:'smooth'});
@@ -467,34 +551,37 @@ $('#groups').addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
   const it=state.items.find(i=>i.id===b.closest('li').dataset.id);if(!it)return;
   const act=b.dataset.act;
-  if(act==='go'){if(!st(it).d){mark(it);setTimeout(save,50)}return}
+  if(act==='go'){if(!st(it).d)markOpen(it);return}
   if(act==='tog'){st(it).d?unmark(it):mark(it);save()}
   if(act==='pin'){it.pin=!it.pin;save()}
   if(act==='more'){opened.has(it.id)?opened.delete(it.id):opened.add(it.id);render()}
 });
 $('#next').addEventListener('click',()=>{
   const it=state.items.find(i=>i.id===$('#next').dataset.id);
-  if(it&&!st(it).d){mark(it);setTimeout(save,50)}
+  if(it&&!st(it).d)markOpen(it);
 });
 $('#undo').addEventListener('click',()=>{if(undoFn){undoFn();undoFn=null}$('#toast').classList.remove('on')});
 $('#hide').addEventListener('click',()=>{hideDone=!hideDone;render()});
 $('#reopen').addEventListener('click',()=>{pasteOpen=true;render();$('#paste').focus()});
 $('#load').addEventListener('click',doLoad);
 $('#paste').addEventListener('paste',()=>setTimeout(()=>{if(parse($('#paste').value).items.length)doLoad()},0));
+function resetDel(){const b=$('#delacc');b.dataset.sure='';b.textContent='현재 계정 삭제'}
 $('#accs').addEventListener('click',e=>{
   const b=e.target.closest('.chip');if(!b)return;
+  resetDel();
   if(b.id==='addacc'){$('#accform').classList.toggle('on');$('#accname').focus();return}
   state.cur=+b.dataset.acc;saveLocal();render();
 });
 $('#accform').addEventListener('submit',e=>{
   e.preventDefault();const n=$('#accname').value.trim();if(!n)return;
-  state.acc.push(n);state.cur=state.acc.length-1;$('#accname').value='';$('#accform').classList.remove('on');save();
+  resetDel();state.acc.push(n);state.cur=state.acc.length-1;$('#accname').value='';$('#accform').classList.remove('on');save();
 });
 $('#delacc').addEventListener('click',()=>{
   if(state.cur===0){$('#bmsg').textContent='본계정은 삭제할 수 없어요.';return}
   const b=$('#delacc');
-  if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='한 번 더 눌러 “'+state.acc[state.cur]+'” 삭제';return}
-  b.dataset.sure='';b.textContent='현재 계정 삭제';
+  const who=state.cur+':'+state.acc[state.cur];
+  if(b.dataset.sure!==who){b.dataset.sure=who;b.textContent='한 번 더 눌러 “'+state.acc[state.cur]+'” 삭제';return}
+  resetDel();
   const c=state.cur;state.acc.splice(c,1);
   state.log=state.log.filter(e=>e[0]!==c).map(e=>e[0]>c?[e[0]-1,e[1],e[2],e[3]]:e);
   state.cur=0;save();$('#bmsg').textContent='계정을 삭제했어요.';
@@ -504,14 +591,18 @@ $('#copy').addEventListener('click',async()=>{
   catch(e){$('#restore').value=JSON.stringify(state);$('#bmsg').textContent='복사가 막혀 있어 아래 칸에 넣었어요. 직접 복사해 주세요.'}
 });
 $('#doRestore').addEventListener('click',()=>{
-  try{const s=JSON.parse($('#restore').value);if(!s||s.v!==1||!Array.isArray(s.items)||!Array.isArray(s.log))throw 0;state=s;state.cur=0;save();$('#restore').value='';$('#bmsg').textContent='복원했어요.'}
+  try{const s=validateState(JSON.parse($('#restore').value));if(!s)throw 0;state=s;state.cur=0;restored=true;undoFn=null;save();$('#restore').value='';$('#bmsg').textContent='복원했어요.'}
   catch(e){$('#bmsg').textContent='데이터 형식이 맞지 않아요.'}
 });
 
-try{const s=JSON.parse(localStorage.getItem(LS));if(s&&s.v===1)state=s}catch(e){}
+let raw=null;
+try{raw=localStorage.getItem(LS);if(raw)state=validateState(JSON.parse(raw))}catch(e){state=null}
+if(raw&&!state){try{localStorage.setItem(LS+'-broken',raw)}catch(e){}}
 if(!state){state=blank();loadPaste($('#seed').textContent);state.pasteDay='2026-12-07';state.diff=null;state.initDay='2026-12-07';for(const it of state.items)it.first='2026-12-07';state.upd=0}
 if(state.cur>=state.acc.length)state.cur=0;
 prune();render();
+// 이번에 연 시점의 모습. 클라우드 기록이 늦게 도착하면 이 뒤에 누른 것만 합친다.
+let boot=JSON.parse(JSON.stringify(state));
 setInterval(render,60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
 
